@@ -136,6 +136,7 @@ class ConnhexClient:
         base: str = "apis",
         extra_headers: dict[str, str] | None = None,
         timeout: float | None = None,
+        retry: bool = True,
         **kwargs,
     ) -> httpx.Response:
         url = f"{build_url(self.instance_url, base)}{path}"
@@ -151,30 +152,28 @@ class ConnhexClient:
         if timeout is not None:
             kwargs["timeout"] = httpx.Timeout(timeout)
 
-        for attempt in range(self._max_retries + 1):
+        max_retries = self._max_retries if retry else 0
+        for attempt in range(max_retries + 1):
             try:
                 resp = await self._http.request(
                     method, url, headers=headers, **kwargs
                 )
             except httpx.TimeoutException as e:
-                if attempt == self._max_retries:
+                if attempt == max_retries:
                     raise APITimeoutError(
                         f"Request timed out: {e}", cause=e
                     ) from e
                 await _sleep(self._backoff(attempt))
                 continue
             except httpx.RequestError as e:
-                if attempt == self._max_retries:
+                if attempt == max_retries:
                     raise APIConnectionError(
                         f"Network error: {e}", cause=e
                     ) from e
                 await _sleep(self._backoff(attempt))
                 continue
 
-            if (
-                resp.status_code in RETRY_STATUSES
-                and attempt < self._max_retries
-            ):
+            if resp.status_code in RETRY_STATUSES and attempt < max_retries:
                 delay = _retry_after_seconds(resp)
                 if delay is None:
                     delay = self._backoff(attempt)

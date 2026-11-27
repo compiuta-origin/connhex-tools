@@ -108,8 +108,16 @@ def raise_for_connhex_response(resp: httpx.Response) -> None:
         if errors:
             detail = errors[0].get("detail", resp.reason_phrase)
         else:
-            # Ory/non-JSON:API error format
-            detail = body.get("error", {}).get("message", resp.reason_phrase)
+            # Ory nests the message; the IAM gateway puts it at the top level.
+            error = body.get("error")
+            detail = error.get("message") if isinstance(error, dict) else None
+            if not isinstance(detail, str) or not detail:
+                message = body.get("message")
+                detail = (
+                    message
+                    if isinstance(message, str) and message
+                    else resp.reason_phrase
+                )
     except Exception:
         detail = resp.text[:500] if resp.text else resp.reason_phrase
         errors = []

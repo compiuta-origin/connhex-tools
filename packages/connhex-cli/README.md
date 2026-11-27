@@ -135,6 +135,26 @@ connhex-cli identities get <identity-id>
 connhex-cli --output table identities list --limit 20
 ```
 
+### roles, policies, teams
+
+Each group provides `list`, `get <id>`, `create <json>`, `update <id> <json>`,
+and `delete <id>`. `update` takes the full definition, including `tenants`
+and, for policies, `members`. Lists are unpaginated.
+In JSON output, `delete` returns the deleted team or `{"id": "...", "deleted": true}`
+for roles and policies.
+
+| Group | Membership commands |
+| --- | --- |
+| `policies` | `list-members <id>`, `add-members <id> <subject>...`, `remove-members <id> <subject>...`, `replace-members <id> <subject>...` |
+| `teams` | `list-members <id>`, `add-members <id> <membership-id>...`, `remove-members <id> <membership-id>...`, `for-member <membership-id>` |
+
+```bash
+connhex-cli teams create '{"id":"operators","name":"Operators"}'
+connhex-cli policies add-members example-policy team:local:operators
+```
+
+Use `policies replace-members <id> --clear` to remove every member of a policy.
+
 ### connectables
 
 Bulk-register devices end-to-end: provision API + manufacturing record, with rollback on failure.

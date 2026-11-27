@@ -6,15 +6,46 @@
 # Please edit the async file instead.
 # ==============================================================================
 
-from urllib.parse import parse_qs, urlsplit
+from typing import TypeVar
+from urllib.parse import parse_qs, quote, urlsplit
 
 from pydantic import TypeAdapter, ValidationError
 
 from connhex.sync._base_client import ConnhexClient
-from connhex.errors import InvalidResponseError
-from connhex.schemas.iam import IdentitiesPage, Identity
+from connhex.errors import ConnhexError, InvalidResponseError
+from connhex.schemas.iam import (
+    CreatePolicy,
+    CreateRole,
+    CreateTeam,
+    IdentitiesPage,
+    Identity,
+    Policy,
+    Role,
+    Team,
+    UpdatePolicy,
+    UpdateRole,
+    UpdateTeam,
+    validate_iam_id,
+)
 
 _IDENTITIES = TypeAdapter(list[Identity])
+_ROLE = TypeAdapter(Role)
+_ROLES = TypeAdapter(list[Role])
+_POLICY = TypeAdapter(Policy)
+_POLICIES = TypeAdapter(list[Policy])
+
+_TEAM = TypeAdapter(Team)
+_TEAMS = TypeAdapter(list[Team])
+_MEMBERS = TypeAdapter(list[str])
+_T = TypeVar("_T")
+
+
+def _path_id(value: str) -> str:
+    try:
+        validate_iam_id(value)
+    except ValueError as exc:
+        raise ConnhexError(str(exc)) from exc
+    return quote(value, safe="")
 
 
 class IAMService:
@@ -101,3 +132,226 @@ class IAMService:
     def get_identity_schemas(self) -> list:
         resp = self.client.request("GET", "/auth/schemas", base="accounts")
         return resp.json()
+
+    def _request_iam(
+        self,
+        method: str,
+        path: str,
+        key: str,
+        adapter: TypeAdapter[_T],
+        *,
+        empty_list: bool = False,
+        json: dict | None = None,
+    ) -> _T:
+        # A failed response does not mean the IAM write was never applied.
+        resp = self.client.request(
+            method, path, json=json, retry=method == "GET"
+        )
+        try:
+            body = resp.json()
+            # The protobuf gateway omits empty repeated fields.
+            if empty_list and body == {}:
+                return adapter.validate_python([])
+            return adapter.validate_python(body[key])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise InvalidResponseError(f"Invalid IAM {key} response") from exc
+
+    def list_roles(self) -> list[Role]:
+        return self._request_iam(
+            "GET", "/iam/roles", "roles", _ROLES, empty_list=True
+        )
+
+    def get_role(self, role_id: str) -> Role:
+        return self._request_iam(
+            "GET", f"/iam/roles/{_path_id(role_id)}", "role", _ROLE
+        )
+
+    def create_role(self, data: CreateRole) -> Role:
+        return self._request_iam(
+            "POST",
+            "/iam/roles",
+            "role",
+            _ROLE,
+            json=data.model_dump(mode="json"),
+        )
+
+    def update_role(self, role_id: str, data: UpdateRole) -> Role:
+        return self._request_iam(
+            "PUT",
+            f"/iam/roles/{_path_id(role_id)}",
+            "role",
+            _ROLE,
+            json=data.model_dump(mode="json", exclude={"id"}),
+        )
+
+    def delete_role(self, role_id: str) -> None:
+        self.client.request(
+            "DELETE", f"/iam/roles/{_path_id(role_id)}", retry=False
+        )
+
+    def list_policies(self) -> list[Policy]:
+        return self._request_iam(
+            "GET", "/iam/policies", "policies", _POLICIES, empty_list=True
+        )
+
+    def get_policy(self, policy_id: str) -> Policy:
+        return self._request_iam(
+            "GET", f"/iam/policies/{_path_id(policy_id)}", "policy", _POLICY
+        )
+
+    def create_policy(self, data: CreatePolicy) -> Policy:
+        return self._request_iam(
+            "POST",
+            "/iam/policies",
+            "policy",
+            _POLICY,
+            json=data.model_dump(mode="json"),
+        )
+
+    def update_policy(self, policy_id: str, data: UpdatePolicy) -> Policy:
+        """Replace the policy definition, including all members."""
+        return self._request_iam(
+            "PUT",
+            f"/iam/policies/{_path_id(policy_id)}",
+            "policy",
+            _POLICY,
+            json=data.model_dump(mode="json", exclude={"id"}),
+        )
+
+    def delete_policy(self, policy_id: str) -> None:
+        self.client.request(
+            "DELETE", f"/iam/policies/{_path_id(policy_id)}", retry=False
+        )
+
+    def list_policy_members(self, policy_id: str) -> list[str]:
+        return self._request_iam(
+            "GET",
+            f"/iam/policies/{_path_id(policy_id)}/members",
+            "members",
+            _MEMBERS,
+            empty_list=True,
+        )
+
+    def replace_policy_members(
+        self, policy_id: str, members: list[str]
+    ) -> list[str]:
+        """Replace the entire member list; pass [] to clear it."""
+        if members is None:
+            raise ConnhexError(
+                "Policy members cannot be None; use [] to clear them"
+            )
+        return self._request_iam(
+            "PUT",
+            f"/iam/policies/{_path_id(policy_id)}/members",
+            "members",
+            _MEMBERS,
+            empty_list=True,
+            json={"members": members},
+        )
+
+    def add_policy_members(
+        self, policy_id: str, members: list[str]
+    ) -> list[str]:
+        if not members:
+            raise ConnhexError("At least one policy member is required")
+        return self._request_iam(
+            "POST",
+            f"/iam/policies/{_path_id(policy_id)}/members:add",
+            "members",
+            _MEMBERS,
+            empty_list=True,
+            json={"members": members},
+        )
+
+    def remove_policy_members(
+        self, policy_id: str, members: list[str]
+    ) -> list[str]:
+        if not members:
+            raise ConnhexError("At least one policy member is required")
+        return self._request_iam(
+            "POST",
+            f"/iam/policies/{_path_id(policy_id)}/members:remove",
+            "members",
+            _MEMBERS,
+            empty_list=True,
+            json={"members": members},
+        )
+
+    def list_teams(self) -> list[Team]:
+        return self._request_iam(
+            "GET", "/iam/teams", "teams", _TEAMS, empty_list=True
+        )
+
+    def get_team(self, team_id: str) -> Team:
+        return self._request_iam(
+            "GET", f"/iam/teams/{_path_id(team_id)}", "team", _TEAM
+        )
+
+    def create_team(self, data: CreateTeam) -> Team:
+        return self._request_iam(
+            "POST",
+            "/iam/teams",
+            "team",
+            _TEAM,
+            json=data.model_dump(mode="json"),
+        )
+
+    def update_team(self, team_id: str, data: UpdateTeam) -> Team:
+        return self._request_iam(
+            "PUT",
+            f"/iam/teams/{_path_id(team_id)}",
+            "team",
+            _TEAM,
+            json=data.model_dump(mode="json", exclude={"id"}),
+        )
+
+    def delete_team(self, team_id: str) -> Team:
+        return self._request_iam(
+            "DELETE", f"/iam/teams/{_path_id(team_id)}", "team", _TEAM
+        )
+
+    def list_team_members(self, team_id: str) -> list[str]:
+        return self._request_iam(
+            "GET",
+            f"/iam/teams/{_path_id(team_id)}/users",
+            "membership_ids",
+            _MEMBERS,
+            empty_list=True,
+        )
+
+    def add_team_members(
+        self, team_id: str, membership_ids: list[str]
+    ) -> list[str]:
+        if not membership_ids:
+            raise ConnhexError("At least one team membership ID is required")
+        return self._request_iam(
+            "POST",
+            f"/iam/teams/{_path_id(team_id)}/users:add",
+            "membership_ids",
+            _MEMBERS,
+            empty_list=True,
+            json={"membership_ids": membership_ids},
+        )
+
+    def remove_team_members(
+        self, team_id: str, membership_ids: list[str]
+    ) -> list[str]:
+        if not membership_ids:
+            raise ConnhexError("At least one team membership ID is required")
+        return self._request_iam(
+            "POST",
+            f"/iam/teams/{_path_id(team_id)}/users:remove",
+            "membership_ids",
+            _MEMBERS,
+            empty_list=True,
+            json={"membership_ids": membership_ids},
+        )
+
+    def list_teams_for_member(self, membership_id: str) -> list[Team]:
+        return self._request_iam(
+            "GET",
+            f"/iam/users/{_path_id(membership_id)}/teams",
+            "teams",
+            _TEAMS,
+            empty_list=True,
+        )

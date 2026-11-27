@@ -9,8 +9,9 @@ from typer.core import TyperGroup
 
 from connhex_cli import __version__
 from connhex_cli.commands.auth import auth_app
-from connhex_cli.commands.identities import identities_app
 from connhex_cli.commands.connectables import connectables_app
+from connhex_cli.commands.iam import policies_app, roles_app, teams_app
+from connhex_cli.commands.identities import identities_app
 from connhex_cli.commands.messages import messages_app
 from connhex_cli.commands.models import models_app
 from connhex_cli.commands.resources import resources_app
@@ -49,6 +50,9 @@ app = typer.Typer(
 
 app.add_typer(auth_app, name="auth")
 app.add_typer(identities_app, name="identities")
+app.add_typer(roles_app, name="roles")
+app.add_typer(policies_app, name="policies")
+app.add_typer(teams_app, name="teams")
 app.add_typer(things_app, name="things")
 app.add_typer(models_app, name="models")
 app.add_typer(resources_app, name="resources")

@@ -273,6 +273,16 @@ identity read permissions. List results include `identities`, `limit`, `offset`,
 to continue; no pagination cursor is exposed. High offsets require additional
 HTTP requests, and concurrent identity changes can affect pagination.
 
+| Area     | Read tools                                                             | Write tools                                                                                                                |
+| -------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Roles    | `list_roles`, `get_role`                                               | `create_role`, `update_role`, `delete_role`                                                                                |
+| Policies | `list_policies`, `get_policy`, `list_policy_members`                   | `create_policy`, `update_policy`, `delete_policy`, `add_policy_members`, `remove_policy_members`, `replace_policy_members` |
+| Teams    | `list_teams`, `get_team`, `list_team_members`, `list_teams_for_member` | `create_team`, `update_team`, `delete_team`, `add_team_members`, `remove_team_members`                                     |
+
+Updates take a full definition. Membership tools take IAM subjects for policies
+(e.g. `team:local:operators`) and user membership IDs for teams. Passing an
+empty list to `replace_policy_members` clears all members of the policy.
+
 ### Resources (JSON:API)
 
 Generic CRUD over the Connhex resources service.

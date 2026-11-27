@@ -60,3 +60,24 @@ Pagination cursors remain internal: each call scans from the first page, so high
 offsets require additional HTTP requests. Pagination is not a snapshot when
 identities change concurrently. Invalid payloads or pagination continuations
 raise `InvalidResponseError`; HTTP failures retain the SDK's usual errors.
+
+## Roles, policies, and teams
+
+Both clients expose IAM v2 through the same `iam` service. List results are
+unpaginated. For example, with the sync client:
+
+```python
+from connhex import Connhex
+from connhex.schemas.iam import CreateTeam
+
+with Connhex(token="YOUR_SESSION_TOKEN") as connhex:
+    roles = connhex.iam.list_roles()
+    team = connhex.iam.create_team(CreateTeam(id="operators", name="Operators"))
+    member_ids = connhex.iam.list_team_members(team.id)
+```
+
+IAM writes are not retried automatically. If a write times out, read the
+resource or its memberships to check whether the change was applied.
+
+When creating or updating a policy, specify `resources` in every statement.
+An explicit `[]` matches all resources within the statement's tenants.
