@@ -6,9 +6,9 @@
 
 Three packages under `packages/`:
 
-- `connhex-sdk` — async Connhex API client, auth, and per-domain services + schemas. No fastmcp / no server dependencies. Importable as `connhex`.
+- `connhex-sdk` — sync (`Connhex`) and async (`AsyncConnhex`) API clients, auth, and per-domain services + schemas. Importable as `connhex`; no server dependencies.
 - `connhex-mcp` — the MCP server (fastmcp-based). Depends on `connhex-sdk`. Console entry point: `connhex-mcp`.
-- `connhex-cli` — Typer-based CLI scaffold. Depends on `connhex-sdk`.
+- `connhex-cli` — Typer-based CLI. Depends on `connhex-sdk`. Console entry point: `connhex-cli`.
 
 The workspace root `pyproject.toml` owns dev deps (pytest, ruff, pre-commit) and the single `uv.lock`. Each package has its own `pyproject.toml` and uses `uv_build`.
 
